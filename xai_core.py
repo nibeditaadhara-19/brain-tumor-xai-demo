@@ -1,7 +1,8 @@
 """
 Model and explanation methods for the brain tumor MRI demo (no user interface code here).
 
-Model:   ResNet50 fine-tuned on the Figshare brain tumor dataset (patient-level split).
+Models:  DenseNet121 (the model selected in the thesis by validation macro-F1) and ResNet50, both fine-tuned
+         on the Figshare brain tumor dataset (patient-level split).
 Methods: Grad-CAM, Integrated Gradients and Occlusion, with the same settings as the thesis
          "Faithfulness and Localization of Explainable AI Methods for Brain Tumor MRI Classification".
 Not a medical device. Not for clinical use.
@@ -50,8 +51,21 @@ def build_resnet50():
     return model
 
 
-def load_model(checkpoint_path):
-    model = build_resnet50()
+def build_densenet121():
+    model = models.densenet121(weights=None)
+    model.classifier = nn.Sequential(nn.Dropout(p=0.5), nn.Linear(model.classifier.in_features, len(CLASS_NAMES)))
+    return model
+
+
+# name -> (builder, Grad-CAM target layer, checkpoint file); same layers as the thesis notebook
+ARCHS = {
+    "DenseNet121": (build_densenet121, lambda m: m.features[-1], "densenet121_best.pth"),
+    "ResNet50": (build_resnet50, lambda m: m.layer4[-1], "resnet50_best.pth"),
+}
+
+
+def load_model(checkpoint_path, arch="ResNet50"):
+    model = ARCHS[arch][0]()
     try:
         ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     except Exception:  # older checkpoints may need the full unpickler (only load files you trust)
@@ -63,9 +77,9 @@ def load_model(checkpoint_path):
 
 
 class Explainer:
-    def __init__(self, model):
+    def __init__(self, model, arch="ResNet50"):
         self.model = model
-        self.gradcam = GradCAM(model=model, target_layers=[model.layer4[-1]])
+        self.gradcam = GradCAM(model=model, target_layers=[ARCHS[arch][1](model)])
         self.ig = IntegratedGradients(model)
         self.occ = Occlusion(model)
         self.methods = {"Grad-CAM": self.gradcam_map,

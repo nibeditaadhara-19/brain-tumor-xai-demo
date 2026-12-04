@@ -6,13 +6,15 @@ import time
 import streamlit as st
 from PIL import Image
 
-from xai_core import CLASS_NAMES, Explainer, load_model, overlay
+from xai_core import ARCHS, CLASS_NAMES, Explainer, load_model, overlay
 
 # The trained weights are not stored in this repository. They are downloaded once from a public
 # Hugging Face *model* repository (model repositories are free). Replace the value below with yours,
 # or set HF_MODEL_REPO in the app's Secrets / environment.
+# The repository must contain densenet121_best.pth and resnet50_best.pth.
 HF_MODEL_REPO = "Adhara1295/brain-tumor-resnet50"
-CHECKPOINT_NAME = "resnet50_best.pth"
+DEFAULT_ARCH = "DenseNet121"   # the model selected in the thesis (validation macro-F1)
+COMPUTE_LOCK = threading.Lock()  # one computation at a time: the explanation hooks are shared between visitors
 
 st.set_page_config(page_title="Brain tumor MRI XAI demo", page_icon="🧠", layout="wide")
 
@@ -26,21 +28,23 @@ def _model_repo():
     return os.environ.get("HF_MODEL_REPO", HF_MODEL_REPO)
 
 
-@st.cache_resource(show_spinner="Loading the ResNet50 model (first visit only)...")
-def get_explainer():
-    path = CHECKPOINT_NAME
+@st.cache_resource(show_spinner="Loading the model (first use only)...")
+def get_explainer(arch):
+    path = ARCHS[arch][2]
     if not os.path.exists(path):  # not a local copy -> download from the Hugging Face model repository
         from huggingface_hub import hf_hub_download
-        path = hf_hub_download(repo_id=_model_repo(), filename=CHECKPOINT_NAME)
-    return Explainer(load_model(path)), threading.Lock()
+        path = hf_hub_download(repo_id=_model_repo(), filename=ARCHS[arch][2])
+    return Explainer(load_model(path, arch), arch)
 
 
 st.title("Brain tumor MRI classification with three explanation methods")
 st.markdown(
-    "Upload a contrast-enhanced T1-weighted brain MRI slice. A ResNet50, fine-tuned on the Figshare brain tumor "
-    "dataset (meningioma, glioma, pituitary tumor), predicts the tumor type, and three explanation methods show "
-    "which image regions supported that prediction:\n\n"
-    "* **Grad-CAM** (activation-based, 7 × 7 map from the last residual block)\n"
+    "Upload a contrast-enhanced T1-weighted brain MRI slice. A CNN fine-tuned on the Figshare brain tumor dataset "
+    "(meningioma, glioma, pituitary tumor) predicts the tumor type, and three explanation methods show which image "
+    "regions supported that prediction. **DenseNet121** is the model selected in the thesis (highest validation "
+    "macro-F1); **ResNet50** is the second CNN that the thesis compares with it.\n\n"
+    "* **Grad-CAM** (activation-based, 7 × 7 map from the last convolutional block: DenseNet121 `norm5`, "
+    "ResNet50 `layer4`)\n"
     "* **Integrated Gradients** (gradient-based, pixel-level; black reference, 50 steps)\n"
     "* **Occlusion** (perturbation-based; 16 × 16 patches replaced by a blurred copy of the image)\n\n"
     "The settings are the same as in the thesis. Grad-CAM takes about a second; Integrated Gradients and "
@@ -64,19 +68,20 @@ with left:
         image = Image.open(up) if up is not None else None
     if image is not None:
         st.image(image.convert("L"), caption="Input slice", width=300)
+    arch = st.radio("Model", list(ARCHS), index=list(ARCHS).index(DEFAULT_ARCH), horizontal=True)
     methods = st.multiselect("Explanation methods", ["Grad-CAM", "Integrated Gradients", "Occlusion"],
                              default=["Grad-CAM", "Integrated Gradients", "Occlusion"])
     run = st.button("Classify and explain", type="primary", disabled=image is None)
 
 if run and image is not None:
     try:
-        explainer, lock = get_explainer()
+        explainer = get_explainer(arch)
     except Exception as err:
-        st.error(f"Could not load the model weights from the Hugging Face repository '{_model_repo()}'. "
-                 f"Check HF_MODEL_REPO and that the repository is public and contains {CHECKPOINT_NAME}. "
+        st.error(f"Could not load the {arch} weights from the Hugging Face repository '{_model_repo()}'. "
+                 f"Check HF_MODEL_REPO and that the repository is public and contains {ARCHS[arch][2]}. "
                  f"Details: {err}")
         st.stop()
-    with lock:  # one computation at a time: the explanation hooks are shared between visitors
+    with COMPUTE_LOCK:
         x, probs, target, gray = explainer.predict(image)
         maps, timings = {}, []
         for name in methods:
@@ -89,7 +94,7 @@ if run and image is not None:
         st.subheader("Class probabilities")
         for c, p in sorted(zip(CLASS_NAMES, probs), key=lambda t: -t[1]):
             st.progress(float(p), text=f"{c}: {p:.1%}")
-        st.markdown(f"**Predicted class:** {CLASS_NAMES[target]} ({probs[target]:.1%}). "
+        st.markdown(f"**{arch} predicted class:** {CLASS_NAMES[target]} ({probs[target]:.1%}). "
                     f"All maps explain this predicted class.")
         st.caption("Computation time: " + (", ".join(timings) or "no map selected"))
 
