@@ -11,7 +11,7 @@ from xai_core import CLASS_NAMES, Explainer, load_model, overlay
 # The trained weights are not stored in this repository. They are downloaded once from a public
 # Hugging Face *model* repository (model repositories are free). Replace the value below with yours,
 # or set HF_MODEL_REPO in the app's Secrets / environment.
-HF_MODEL_REPO = "YOUR_HF_USERNAME/brain-tumor-resnet50"
+HF_MODEL_REPO = "Adhara1295/brain-tumor-resnet50"
 CHECKPOINT_NAME = "resnet50_best.pth"
 
 st.set_page_config(page_title="Brain tumor MRI XAI demo", page_icon="🧠", layout="wide")
