@@ -6,7 +6,7 @@ import time
 import streamlit as st
 from PIL import Image
 
-from xai_core import ARCHS, CLASS_NAMES, Explainer, load_model, overlay
+from xai_core import ARCHS, CLASS_NAMES, N_THREADS, Explainer, load_model, overlay
 
 # The trained weights are not stored in this repository. They are downloaded once from a public
 # Hugging Face *model* repository (model repositories are free). Replace the value below with yours,
@@ -96,7 +96,7 @@ if run and image is not None:
             st.progress(float(p), text=f"{c}: {p:.1%}")
         st.markdown(f"**{arch} predicted class:** {CLASS_NAMES[target]} ({probs[target]:.1%}). "
                     f"All maps explain this predicted class.")
-        st.caption("Computation time: " + (", ".join(timings) or "no map selected"))
+        st.caption("Computation time: " + (", ".join(timings) or "no map selected") + f" (CPU threads: {N_THREADS})")
 
     if maps:
         cols = st.columns(len(maps))

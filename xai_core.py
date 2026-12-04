@@ -21,7 +21,28 @@ from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
 from torchvision import models, transforms
 from torchvision.transforms.functional import gaussian_blur
 
-torch.set_num_threads(max(1, os.cpu_count() or 1))
+def _usable_cpus():
+    """CPUs this container may really use. Cloud hosts often report all host cores in os.cpu_count()
+    while the container is limited to fewer; too many threads then slow PyTorch down."""
+    for path in ("/sys/fs/cgroup/cpu.max", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"):
+        try:
+            if path.endswith("cpu.max"):
+                quota, period = open(path).read().split()[:2]
+            else:
+                quota = open(path).read().strip()
+                period = open("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read().strip()
+            if quota not in ("max", "-1"):
+                return max(1, int(-(-int(quota) // int(period))))   # ceil(quota / period)
+        except Exception:
+            pass
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except Exception:
+        return max(1, os.cpu_count() or 1)
+
+
+N_THREADS = _usable_cpus()
+torch.set_num_threads(N_THREADS)
 
 # ---------------- settings: identical to the thesis notebook ----------------
 CLASS_NAMES = ["meningioma", "glioma", "pituitary"]          # index = label_id - 1
