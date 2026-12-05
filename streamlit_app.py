@@ -12,7 +12,7 @@ from xai_core import ARCHS, CLASS_NAMES, N_THREADS, Explainer, load_model, overl
 # Hugging Face *model* repository (model repositories are free). Replace the value below with yours,
 # or set HF_MODEL_REPO in the app's Secrets / environment.
 # The repository must contain densenet121_best.pth and resnet50_best.pth.
-HF_MODEL_REPO = "Adhara1295/brain-tumor-resnet50"
+HF_MODEL_REPO = "Adhara1295/brain-tumor-cnn-xai"
 DEFAULT_ARCH = "DenseNet121"   # the model selected in the thesis (validation macro-F1)
 COMPUTE_LOCK = threading.Lock()  # one computation at a time: the explanation hooks are shared between visitors
 
